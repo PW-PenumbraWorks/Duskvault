@@ -1,0 +1,58 @@
+[package]
+name = "duskvault"
+version = "1.0.0"
+description = "Push and pull project files to Backblaze B2 and other S3-compatible storage"
+authors = ["Penumbra Works"]
+license = "GPL-3.0-or-later"
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "duskvault_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["image-png", "protocol-asset", "tray-icon"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust-s3 = { version = "0.39", default-features = false, features = ["tokio-rustls-tls", "fail-on-err"] }
+keyring = { version = "3", features = ["windows-native"] }
+walkdir = "3.1.1"
+chrono = "0.4.46"
+tokio = { version = "1.54.2", features = ["fs", "io-util", "time", "net"] }
+tauri-plugin-dialog = "2"
+sha2 = "0.11.3"
+hex = "0.4.3"
+trash = "5.4.2"
+globset = "0.4.22"
+tauri-plugin-notification = "2"
+tauri-plugin-autostart = "2"
+futures = "0.3"
+zstd = { version = "0.13", features = ["zstdmt"] }
+argon2 = "0.5"
+aes-gcm = "0.10"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+winreg = "0.56.0"
+tauri-plugin-single-instance = "2.5.5"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }

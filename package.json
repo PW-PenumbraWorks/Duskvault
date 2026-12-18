@@ -1,0 +1,29 @@
+{
+  "name": "duskvault",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-autostart": "^2.7.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-opener": "^2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/three": "^0.187.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16"
+  },
+  "description": "Duskvault by Penumbra Works",
+  "author": "Penumbra Works",
+  "license": "GPL-3.0-or-later"
+}
