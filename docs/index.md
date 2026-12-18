@@ -4,9 +4,17 @@ title: Duskvault tutorial
 
 # Duskvault tutorial
 
-Duskvault is a free Windows app that backs up whole 3D project folders to storage you own, keeps a few versions of every file, and lets a second person pull your work. This page takes you from install to your first restore in about 15 minutes.
+<div class="notice" markdown="1">
 
-**Duskvault is free, open source and made with heavy help from AI. It comes with no warranty.** Keep a separate backup of work you cannot lose. See [Made with AI, no warranty](#made-with-ai-no-warranty) at the end.
+**Read this first**
+
+Duskvault is free, open-source software, and it was written entirely with AI. It comes with no warranty of any kind. We are not liable for security problems, or for lost, corrupted or deleted files, or for any financial loss or lost revenue that follows. Always keep your own separate backup of anything important, and test with a small folder before trusting it with real projects.
+
+The source code is open (GPL-3.0). You can read it, have someone you trust review it, or adapt it to your own workflow. We welcome reviews, bug reports and suggestions through GitHub issues, so the tool gets better for everybody.
+
+</div>
+
+Duskvault is a free Windows app that backs up whole 3D project folders to storage you own, keeps a few versions of every file, and lets a second person pull your work. This page takes you from install to your first restore in about 15 minutes.
 
 ## Contents
 
@@ -159,7 +167,7 @@ Install Duskvault and connect the same bucket in App settings. Press **Add proje
 
 ## Made with AI, no warranty
 
-Duskvault was written with heavy help from AI coding tools (Anthropic's Claude), then reviewed and tested by Penumbra Works. It may still contain mistakes.
+Duskvault was written entirely with AI coding tools (Anthropic's Claude), and it may contain mistakes.
 
 It is free software under the [GNU General Public License, version 3 or later](https://github.com/PW-PenumbraWorks/Duskvault/blob/main/LICENSE), provided **as is, without any warranty**, as set out in sections 15 and 16 of that licence. To the extent the law allows, Penumbra Works and the contributors are not liable for lost data, unexpected storage bills or any other damage from using it. Nothing here limits rights you have by law that cannot be excluded.
 

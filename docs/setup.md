@@ -5,6 +5,16 @@ permalink: /setup/
 
 # Set up storage
 
+<div class="notice" markdown="1">
+
+**Read this first**
+
+Duskvault is free, open-source software, and it was written entirely with AI. It comes with no warranty of any kind. We are not liable for security problems, or for lost, corrupted or deleted files, or for any financial loss or lost revenue that follows. Always keep your own separate backup of anything important, and test with a small folder before trusting it with real projects.
+
+The source code is open (GPL-3.0). You can read it, have someone you trust review it, or adapt it to your own workflow. We welcome reviews, bug reports and suggestions through GitHub issues, so the tool gets better for everybody.
+
+</div>
+
 Duskvault backs up to a place you own. Pick one, follow its steps, then connect it in **App settings, Where backups go**. Each section ends with what to type in Duskvault.
 
 [Back to the tutorial](../) · [Backblaze B2](#backblaze-b2) · [Google Drive](#google-drive) · [A folder](#a-folder) · [Common errors](#common-errors)

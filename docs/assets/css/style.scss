@@ -1,0 +1,13 @@
+---
+---
+
+@import "{{ site.theme }}";
+
+.notice {
+  border: 1px solid #f63049;
+  border-left-width: 6px;
+  border-radius: 8px;
+  padding: 4px 18px;
+  margin: 18px 0 26px;
+  background: #fff4f5;
+}

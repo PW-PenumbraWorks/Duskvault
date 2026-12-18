@@ -1,5 +1,12 @@
 # Duskvault
 
+> [!WARNING]
+> **Read this first**
+>
+> Duskvault is free, open-source software, and it was written entirely with AI. It comes with no warranty of any kind. We are not liable for security problems, or for lost, corrupted or deleted files, or for any financial loss or lost revenue that follows. Always keep your own separate backup of anything important, and test with a small folder before trusting it with real projects.
+>
+> The source code is open (GPL-3.0). You can read it, have someone you trust review it, or adapt it to your own workflow. We welcome reviews, bug reports and suggestions through GitHub issues, so the tool gets better for everybody.
+
 Push and pull whole 3D project folders to storage you own. Duskvault keeps a few versions of every file, shows what changed on your PC and what is newer in the cloud, and lets you compare, restore and clean up, without the weight of git or Perforce.
 
 Made by [Penumbra Works](https://penumbraworks.com) for our own ZBrush, Substance and Blender projects, where single files are often several gigabytes. Free and open source.
@@ -32,7 +39,7 @@ Windows may warn about an unknown publisher the first time, because the installe
 
 ## Made with AI, no warranty
 
-Duskvault was written with heavy help from AI coding tools (Anthropic's Claude), then reviewed and tested by us. It may still contain mistakes.
+Duskvault was written entirely with AI coding tools (Anthropic's Claude), and it may contain mistakes.
 
 It is provided **as is, without any warranty**, as set out in sections 15 and 16 of the GNU GPL. To the extent the law allows, Penumbra Works and the contributors are not liable for lost data, unexpected storage bills or any other damage from using it. Keep a separate backup of work you cannot lose, test a restore before you rely on it, and set a spending alert with your storage company.
 
