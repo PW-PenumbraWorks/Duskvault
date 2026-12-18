@@ -11,7 +11,7 @@ Push and pull whole 3D project folders to storage you own. Duskvault keeps a few
 
 Made by [Penumbra Works](https://penumbraworks.com) for our own ZBrush, Substance and Blender projects, where single files are often several gigabytes. Free and open source.
 
-![A project in Duskvault](docs/img/01_project.png)
+![Duskvault in its six themes](branding/theme-shots/all-themes-split.png)
 
 **[Read the tutorial](https://pw-penumbraworks.github.io/Duskvault/)** for pushing, pulling and restoring, and **[Set up storage](https://pw-penumbraworks.github.io/Duskvault/setup/)** for Backblaze B2, Google Drive and folders, with the common errors.
 
@@ -58,6 +58,10 @@ npm run tauri build     # make the installer in src-tauri/target/release/bundle
 Tests: `cd src-tauri && cargo test --lib`. The test against real storage is skipped unless you set `DV_E2E_S3="endpoint|bucket|keyId"` (Backblaze B2) or `DV_E2E_GDRIVE="<Client ID>"` (Google Drive, signed in through the app first) and run it with `-- --ignored`. It makes a project named `duskvault-test-*` and deletes it afterwards.
 
 Your secret key is kept only in Windows Credential Manager, never in a file.
+
+## Contributing and security
+
+Bug reports, suggestions and code reviews are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 

@@ -4,6 +4,7 @@ version = "1.0.0"
 description = "Push and pull project files to Backblaze B2 and other S3-compatible storage"
 authors = ["Penumbra Works"]
 license = "GPL-3.0-or-later"
+repository = "https://github.com/PW-PenumbraWorks/Duskvault"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

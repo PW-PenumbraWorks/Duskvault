@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup help
+    url: https://pw-penumbraworks.github.io/Duskvault/setup/
+    about: Step by step setup for Backblaze B2, Google Drive and folders, with the common errors.
