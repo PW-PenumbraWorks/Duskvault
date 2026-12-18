@@ -2,5 +2,5 @@
 <defs><radialGradient id="bg" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#262626"/><stop offset="1" stop-color="#101010"/></radialGradient></defs>
 <rect x="0" y="0" width="1024" height="1024" rx="224" fill="url(#bg)"/>
 <rect x="3" y="3" width="1018" height="1018" rx="221" fill="none" stroke="#2c2c2c" stroke-width="6"/>
-<g transform="translate(112 112) scale(12.5)"><mask id="b"><rect width="64" height="64" fill="#000"/><ellipse cx="32" cy="24" rx="24" ry="11" fill="#fff"/></mask><ellipse cx="32" cy="24" rx="24" ry="11" fill="none" stroke="#f63049" stroke-width="4.500"/><ellipse cx="32" cy="40" rx="24" ry="11" fill="none" stroke="#f63049" stroke-width="4.500"/><ellipse cx="32" cy="40" rx="24" ry="11" fill="#f63049" mask="url(#b)"/></g>
+<g transform="translate(112 112) scale(12.5)"><mask id="b"><rect width="64" height="64" fill="#000"/><circle cx="24" cy="32" r="17" fill="#fff"/></mask><circle cx="24" cy="32" r="17" fill="none" stroke="#f63049" stroke-width="4.500"/><circle cx="40" cy="32" r="17" fill="none" stroke="#f63049" stroke-width="4.500"/><circle cx="40" cy="32" r="17" fill="#f63049" mask="url(#b)"/></g>
 </svg>
