@@ -53,7 +53,7 @@ On the bucket's page, copy the **Endpoint**, such as `s3.us-west-004.backblazeb2
 ### 4. Make a key for this bucket only
 
 1. Open **Application Keys** and press **Add a New Application Key**.
-2. Name it, for example `Duskvault Francesco`.
+2. Name it, for example `Duskvault laptop`.
 3. Under **Allow access to Bucket(s)**, choose your bucket, not "All".
 4. Set **Type of Access** to **Read and Write**.
 5. Press **Create New Key**, then copy the **keyID** and the **applicationKey** now. B2 shows the applicationKey only once.
