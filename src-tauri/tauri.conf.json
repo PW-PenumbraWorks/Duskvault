@@ -47,6 +47,11 @@
     "copyright": "Copyright 2026 Penumbra Works",
     "shortDescription": "Push and pull project files to the cloud",
     "homepage": "https://penumbraworks.com",
-    "category": "Productivity"
+    "category": "Productivity",
+    "windows": {
+      "nsis": {
+        "installerHooks": "./installer-hooks.nsh"
+      }
+    }
   }
 }

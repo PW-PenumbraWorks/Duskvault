@@ -28,6 +28,13 @@ async fn within<T>(d: Duration, f: impl std::future::Future<Output = Result<T, S
     tokio::time::timeout(d, f).await.unwrap_or_else(|_| Err("The storage didn't answer in time. Check the connection and try again.".into()))
 }
 
+/// Errors that are worth one more try: server hiccups and dropped connections.
+fn transient(e: &str) -> bool {
+    ["HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "InternalError", "ServiceUnavailable", "SlowDown", "didn't answer in time", "connection", "timed out"]
+        .iter()
+        .any(|m| e.contains(m))
+}
+
 fn missing(e: &s3::error::S3Error) -> bool {
     matches!(e, s3::error::S3Error::HttpFailWithBody(404, _)) || e.to_string().contains("NoSuchKey")
 }
@@ -203,7 +210,22 @@ impl Store {
 
     pub async fn mp_part(&self, key: &str, upload_id: &str, n: u32, data: Vec<u8>) -> Result<String, String> {
         match self {
-            Store::S3(b) => within(PART_LIMIT, async { b.put_multipart_chunk(data, key, n, upload_id, "application/octet-stream").await.map(|p| p.etag).map_err(s3err) }).await,
+            Store::S3(b) => {
+                // Backblaze (and S3 in general) answer now and then with a passing 500/503; try again before giving up.
+                let mut last = String::new();
+                for attempt in 0..4u64 {
+                    if attempt > 0 {
+                        tokio::time::sleep(Duration::from_secs(2 * attempt)).await;
+                    }
+                    let r = within(PART_LIMIT, async { b.put_multipart_chunk(data.clone(), key, n, upload_id, "application/octet-stream").await.map(|p| p.etag).map_err(s3err) }).await;
+                    match r {
+                        Ok(v) => return Ok(v),
+                        Err(e) if transient(&e) => last = e,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(last)
+            }
             Store::Drive(d) => d.mp_part(key, upload_id, n, data).await,
             Store::Folder(root) => {
                 let p = Self::file(root, &format!("{key}.parts/{n:05}"));
