@@ -172,7 +172,11 @@ function matcapTexture(id: string) {
 const matcapThumb = (id: string) => {
   const t = document.createElement("canvas");
   t.width = t.height = 48;
-  t.getContext("2d")!.drawImage(matcapCanvas(id), 0, 0, 48, 48);
+  const g = t.getContext("2d")!;
+  g.beginPath();
+  g.arc(24, 24, 20, 0, Math.PI * 2);
+  g.clip();
+  g.drawImage(matcapCanvas(id), 4, 4, 40, 40); // the whole sphere, with a margin so the button never clips it
   return t.toDataURL();
 };
 
