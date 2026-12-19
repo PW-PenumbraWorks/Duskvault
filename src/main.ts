@@ -883,6 +883,7 @@ function openRowMenu(e: MouseEvent, f: FileEntry) {
   const p = project();
   showMenu(e, "row:" + f.path, f.path.slice(f.path.lastIndexOf("/") + 1), fmtSize(f.size), [
     { act: "history", label: "History", sub: f.versions ? `${f.versions} version${f.versions === 1 ? "" : "s"} in the cloud` : "Not in the cloud yet", on: f.versions > 0 },
+    { act: "view", label: "View", sub: "Matcaps, UVs and channels", on: !!compareKind(f.path, false) },
     { act: "compare", label: "Compare", on: !!compareKind(f.path, false) },
     { act: "reveal", label: "Show in Explorer", on: !!f.local },
     { sep: true },
@@ -1289,6 +1290,7 @@ function rowAction(act: string, path: string) {
   const f = project().files.find((x) => x.path === path);
   if (!f) return;
   if (act === "history") return openHistory(f);
+  if (act === "view") return openCompare(f, null, true);
   if (act === "compare") return openCompare(f);
   if (act === "lock" || act === "unlock") return setLock(f, act === "lock");
   if (act === "share") return openShare(f);
@@ -2239,12 +2241,59 @@ const openTexture = (path: string) => {
   if (t) openCompare(t);
 };
 
-function openCompare(f: FileEntry, a: Version | null = null) {
+let viewOnly = false;
+function openCompare(f: FileEntry, a: Version | null = null, view = false) {
+  viewOnly = view;
   comparing = f;
   compareA = a;
   realKey = "";
   state.view = "compare";
   render();
+}
+
+/** View one file on its own (matcaps, UVs, channels), from this PC when it is here, else the newest cloud version. */
+async function drawRealView(f: FileEntry) {
+  const p = project();
+  const root = $("view-compare");
+  const kind = compareKind(f.path, false)!;
+  const v = (f.history || [])[0];
+  const here = !!f.local;
+  const key = `${f.path}|view|${here ? "here" : v?.v}`;
+  if (key === realKey) return;
+  realKey = key;
+  const back = () => {
+    realKey = "";
+    state.view = "project";
+    render();
+  };
+  const name = f.path.slice(f.path.lastIndexOf("/") + 1);
+  const shell = (msg: string, spin = false) => {
+    root.innerHTML = `<header class="head cmp-head"><div class="head__info"><button class="cmp-back" id="cmp-back">← ${esc(p.name)}</button>
+      <h1 class="head__title">${esc(name)}</h1></div></header>
+      <div class="empty"><div>${spin ? `<div class="spinner"></div>` : ""}<p>${msg}</p></div></div>`;
+    $("cmp-back").onclick = back;
+  };
+  if (!here && !v) return shell("This file isn't on this PC or in the cloud yet.");
+  const size = here ? f.size : v!.size;
+  if (kind !== "texture" && size > MAX_COMPARE_MESH) return shell("This model is too big to view here (over 1.5 GB).");
+  shell(here ? "Reading the file..." : `Downloading the cloud version, ${fmtSize(size)}. It's kept, so next time this is instant.`, true);
+  try {
+    const path = here ? p.folder.replace(/[\\/]+$/, "") + "\\" + f.path.replace(/\//g, "\\") : await live.fetchVersion(conn(), p.id, f.path, v!.v!);
+    if (realKey !== key) return;
+    const r = await (kind === "texture" ? loadTexture : loadMesh)(path);
+    if (realKey !== key || state.view !== "compare") return;
+    // Both sides share one load, so give the second a copy: the viewer moves and scales its geometry.
+    const copy = kind === "texture" ? r : { ...(r as any), pos: (r as any).pos.slice(), nor: (r as any).nor.slice() };
+    const label = here ? `On this PC, ${fmtDate(f.local!)}` : `Cloud, ${fmtDate(v!.at)}`;
+    renderCompare(
+      root,
+      { name, path: `${p.name} / ${f.path}`, kind: kind === "anim" ? "mesh" : kind, a: { label, size }, b: { label, size }, seed: 0, real: { a: r, b: copy } as never, single: true },
+      back,
+      p.name,
+    );
+  } catch (e) {
+    if (realKey === key) shell(esc(String(e instanceof Error ? e.message : e)));
+  }
 }
 
 /** Compare on a real project: downloads the cloud version(s) into the cache and loads both files. */
@@ -2311,7 +2360,7 @@ async function drawRealCompare(f: FileEntry) {
 
 function drawCompare() {
   const f = comparing!;
-  if (isLive) return void drawRealCompare(f);
+  if (isLive) return void (viewOnly ? drawRealView(f) : drawRealCompare(f));
   const anim = /_anim|anim_|\banim\b/i.test(f.path);
   const kind = compareKind(f.path, anim)!;
   const h = historyOf(f);
@@ -2329,7 +2378,8 @@ function drawCompare() {
       a: { label: `Cloud, ${fmtDate(a.at)}, ${who(a.by)}`, size: Math.round(a.size * 0.97) },
       b: { label: local ? `On this PC, ${fmtDate(b.at)}` : `Cloud, ${fmtDate(b.at)}, ${who(b.by)}`, size: b.size },
       seed: f.path.length * 31 + 7,
-      textures: kind === "texture" ? undefined : changedTextures(f),
+      single: viewOnly,
+      textures: viewOnly ? undefined : kind === "texture" ? undefined : changedTextures(f),
       openFile: openTexture,
     },
     () => {

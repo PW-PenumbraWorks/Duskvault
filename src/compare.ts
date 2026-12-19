@@ -34,6 +34,7 @@ export interface CompareInput {
   real?: { a: RealTexture; b: RealTexture } | { a: RealMesh; b: RealMesh };
   textures?: { path: string; name: string; note: string }[]; // changed textures to list under a mesh
   openFile?: (path: string) => void;
+  single?: boolean; // view one file on its own, no before and after
 }
 
 const TEX_EXT = ["png", "jpg", "jpeg", "tga", "exr", "tif", "tiff", "psd"];
@@ -231,8 +232,8 @@ export function renderCompare(root: HTMLElement, input: CompareInput, onBack: ()
         <div class="head__meta"><span class="mono">${esc(input.path)}</span></div>
       </div>
       <div class="cmp-sides">
-        <div class="cmp-side cmp-side--a"><span>Before</span><b>${esc(input.a.label)}</b></div>
-        <div class="cmp-side cmp-side--b"><span>After</span><b>${esc(input.b.label)}</b></div>
+        ${input.single ? "" : `<div class="cmp-side cmp-side--a"><span>Before</span><b>${esc(input.a.label)}</b></div>`}
+        <div class="cmp-side cmp-side--b"><span>${input.single ? "Viewing" : "After"}</span><b>${esc(input.b.label)}</b></div>
       </div>
     </header>
     <div class="cmp-body" id="cmp-body"></div>`;
@@ -241,6 +242,7 @@ export function renderCompare(root: HTMLElement, input: CompareInput, onBack: ()
     onBack();
   };
   const body = root.querySelector<HTMLElement>("#cmp-body")!;
+  body.classList.toggle("is-single-view", !!input.single);
   if (input.kind === "texture") textureCompare(body, input);
   else if (input.kind === "mesh") meshCompare(body, input);
   else animCompare(body, input);
@@ -445,7 +447,8 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
     const hint = body.querySelector<HTMLElement>("#tx-hint")!;
     body.querySelectorAll<HTMLElement>(".tx-heat-only").forEach((x) => (x.hidden = mode !== "heat"));
     if (mode === "side") {
-      stage.append(frame(toCanvas(A), "Before"), frame(toCanvas(B), "After"));
+      if (input.single) stage.append(frame(toCanvas(B), "Image"));
+      else stage.append(frame(toCanvas(A), "Before"), frame(toCanvas(B), "After"));
       hint.textContent = "";
     } else if (mode === "diff") {
       const c = document.createElement("canvas");
@@ -520,6 +523,7 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
     }
     return { img: out, pct: Math.round((hit / (W * H)) * 1000) / 10 };
   };
+  if (input.single) body.querySelector("#tx-mode [data-mode=side]")!.textContent = "Image";
   body.querySelector("#tx-sens")!.addEventListener("input", () => draw());
   body.querySelector("#tx-ramp")!.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-ramp]");
@@ -949,7 +953,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
     if (uv) uvView.draw();
     body.querySelectorAll<HTMLElement>(".ms-heat-only").forEach((x) => (x.hidden = mode !== "heat"));
     if (mode === "heat") repaintHeat();
-    stage.classList.toggle("is-single", mode !== "side");
+    stage.classList.toggle("is-single", mode !== "side" || !!input.single);
     meshB.visible = mode !== "heat";
     heat.visible = mode === "heat";
     ghost.visible = mode === "ghost";
@@ -997,6 +1001,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
     thr = Number((e.target as HTMLInputElement).value) / 100;
     repaintHeat();
   });
+  if (input.single) body.querySelector("#ms-mode [data-mode=side]")!.textContent = "3D view";
   body.querySelector(".cmp-aside")!.insertAdjacentHTML("beforeend", texList(input));
   body.querySelectorAll<HTMLElement>("[data-tex]").forEach((b) => (b.onclick = () => input.openFile?.(b.dataset.tex!)));
 

@@ -889,3 +889,10 @@ dialog:has(.modal__body--wide) { width: min(700px, 92vw); max-width: none; }
 .tex-row:hover { background: rgba(255, 255, 255, .05); }
 .tex-row small { color: var(--text-dim, #9a9a9a); white-space: nowrap; }
 .tx-frame .ms-legend { z-index: 2; }
+
+/* Viewing one file on its own: hide everything that needs two versions */
+.is-single-view .cmp-callout, .is-single-view .tx-tag, .is-single-view #ms-a { display: none; }
+.is-single-view #tx-mode .chip:not([data-mode=side]), .is-single-view #ms-mode [data-mode=ghost], .is-single-view #ms-mode [data-mode=heat], .is-single-view #uv-mode [data-uv=overlay] { display: none; }
+
+.is-single-view .cmp-stat--head { display: none; }
+.is-single-view .cmp-stat > :nth-child(n+3) { display: none; }
