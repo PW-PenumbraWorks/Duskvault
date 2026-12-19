@@ -32,6 +32,8 @@ export interface CompareInput {
   b: CompareSide; // newer version
   seed: number;
   real?: { a: RealTexture; b: RealTexture } | { a: RealMesh; b: RealMesh };
+  textures?: { path: string; name: string; note: string }[]; // changed textures to list under a mesh
+  openFile?: (path: string) => void;
 }
 
 const TEX_EXT = ["png", "jpg", "jpeg", "tga", "exr", "tif", "tiff", "psd"];
@@ -46,6 +48,141 @@ export function compareKind(path: string, anim = false): CompareKind | null {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const num = (n: number) => n.toLocaleString("en-GB");
+
+// Colour ramps for the change heatmaps (sRGB stops), shared by the mesh and texture views.
+const RAMPS: { id: string; name: string; stops: string[] }[] = [
+  { id: "heat", name: "Heat", stops: ["#2b3a55", "#f0b44c", "#f63049"] },
+  { id: "rainbow", name: "Rainbow", stops: ["#30123b", "#4686fb", "#1ae4b6", "#a2fc3c", "#fabb39", "#e4460a", "#7a0403"] },
+  { id: "viridis", name: "Viridis", stops: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"] },
+  { id: "mono", name: "Mono", stops: ["#15171c", "#8a8f9c", "#ffffff"] },
+];
+const rampRgb = new Map<string, number[][]>();
+for (const r of RAMPS) rampRgb.set(r.id, r.stops.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))));
+const getRamp = () => {
+  const v = localStorage.getItem("duskvault.ramp") || "heat";
+  return rampRgb.has(v) ? v : "heat";
+};
+const setRamp = (id: string) => localStorage.setItem("duskvault.ramp", id);
+/** Colour (0 to 255 each) at position t, 0 to 1, along a ramp. */
+function rampAt(id: string, t: number, out: number[]) {
+  const st = rampRgb.get(id)!;
+  const x = Math.min(1, Math.max(0, t)) * (st.length - 1);
+  const i = Math.min(st.length - 2, Math.floor(x)), f = x - i;
+  for (let k = 0; k < 3; k++) out[k] = st[i][k] + (st[i + 1][k] - st[i][k]) * f;
+}
+const rampCss = (id: string) => `linear-gradient(90deg, ${RAMPS.find((r) => r.id === id)!.stops.join(", ")})`;
+const rampChips = (id: string) => RAMPS.map((r) => `<button class="chip ${r.id === id ? "is-on" : ""}" data-ramp="${r.id}">${r.name}</button>`).join("");
+
+// Matcaps are drawn here, so there is nothing to license or bundle. Each one is a lit sphere.
+const MATCAPS: { id: string; name: string }[] = [
+  { id: "clay", name: "Clay" },
+  { id: "grey", name: "Grey clay" },
+  { id: "chrome", name: "Chrome" },
+  { id: "wax", name: "Red wax" },
+  { id: "skin", name: "Skin" },
+  { id: "jade", name: "Jade" },
+  { id: "pearl", name: "Pearl" },
+  { id: "toon", name: "Toon" },
+];
+const matcapCache = new Map<string, HTMLCanvasElement>();
+function matcapCanvas(id: string): HTMLCanvasElement {
+  const hit = matcapCache.get(id);
+  if (hit) return hit;
+  const S = 256;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const g = cv.getContext("2d")!;
+  const img = g.createImageData(S, S);
+  const L = [-0.45, 0.65, 0.62];
+  const ll = Math.hypot(L[0], L[1], L[2]);
+  L[0] /= ll; L[1] /= ll; L[2] /= ll;
+  const H = [L[0], L[1], L[2] + 1];
+  const hl = Math.hypot(H[0], H[1], H[2]);
+  H[0] /= hl; H[1] /= hl; H[2] /= hl;
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let nx = ((x + 0.5) / S) * 2 - 1, ny = 1 - ((y + 0.5) / S) * 2;
+      let r2 = nx * nx + ny * ny;
+      if (r2 > 1) { const r = Math.sqrt(r2); nx /= r; ny /= r; r2 = 1; }
+      const nz = Math.sqrt(1 - r2);
+      const dot = nx * L[0] + ny * L[1] + nz * L[2];
+      const diff = Math.max(0, dot);
+      const wrap = Math.min(1, Math.max(0, (dot + 0.5) / 1.5));
+      const sp = (shin: number) => Math.pow(Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]), shin);
+      const rim = Math.pow(1 - nz, 3);
+      let col = [0, 0, 0];
+      if (id === "clay" || id === "grey") {
+        const b = id === "clay" ? [0.74, 0.69, 0.62] : [0.6, 0.6, 0.63];
+        const k = 0.2 + 0.85 * diff, s = sp(24) * 0.1 + rim * 0.06;
+        col = b.map((v) => v * k + s);
+      } else if (id === "chrome") {
+        const ry = 2 * nz * ny, rx = 2 * nz * nx, rz = 2 * nz * nz - 1;
+        const up = sm(-0.04, 0.04, ry);
+        const sky = [mix(0.72, 0.22, Math.min(1, ry * 1.4)), mix(0.78, 0.42, Math.min(1, ry * 1.4)), mix(0.88, 0.82, Math.min(1, ry * 1.4))];
+        const gr = [mix(0.36, 0.06, Math.min(1, -ry * 1.6)), mix(0.31, 0.055, Math.min(1, -ry * 1.6)), mix(0.28, 0.06, Math.min(1, -ry * 1.6))];
+        const box = Math.pow(Math.max(0, rx * L[0] + ry * L[1] + rz * L[2]), 50) * 1.3;
+        col = [0, 1, 2].map((i) => mix(gr[i], sky[i], up) + box);
+      } else if (id === "wax") {
+        const b = [0.8, 0.07, 0.1];
+        const k = 0.28 + 0.9 * wrap;
+        col = [b[0] * k + (1 - diff) * 0.07 + sp(60) * 0.95, b[1] * k + sp(60) * 0.8, b[2] * k + sp(60) * 0.8];
+      } else if (id === "skin") {
+        const b = [0.92, 0.69, 0.59];
+        const k = 0.3 + 0.8 * wrap;
+        col = [b[0] * k + rim * 0.3 + (1 - wrap) * 0.18, b[1] * k + rim * 0.12 + sp(20) * 0.22, b[2] * k + rim * 0.1 + sp(20) * 0.2];
+        col[1] += 0;
+      } else if (id === "jade") {
+        const b = [0.2, 0.62, 0.47];
+        const k = 0.25 + 0.8 * wrap;
+        col = [b[0] * k + sp(50) * 0.7, b[1] * k + nz * 0.1 + sp(50) * 0.75, b[2] * k + nz * 0.08 + sp(50) * 0.7];
+      } else if (id === "pearl") {
+        const f = (1 - nz) * 0.8 + 0.1;
+        const tint = [0.5 + 0.5 * Math.cos(6.283 * f), 0.5 + 0.5 * Math.cos(6.283 * (f + 0.33)), 0.5 + 0.5 * Math.cos(6.283 * (f + 0.67))];
+        const k = 0.5 + 0.55 * wrap;
+        col = [0, 1, 2].map((i) => mix(0.93, tint[i], 0.3 * rim * 3 + 0.08) * k + sp(40) * 0.6);
+      } else {
+        const q = diff < 0.12 ? 0.36 : diff < 0.5 ? 0.62 : 0.95;
+        const edge = nz < 0.2 ? 0.45 : 1;
+        col = [0.86 * q * edge, 0.86 * q * edge, 0.9 * q * edge];
+      }
+      const o = (y * S + x) * 4;
+      img.data[o] = Math.min(255, Math.max(0, col[0] * 255));
+      img.data[o + 1] = Math.min(255, Math.max(0, col[1] * 255));
+      img.data[o + 2] = Math.min(255, Math.max(0, col[2] * 255));
+      img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  matcapCache.set(id, cv);
+  return cv;
+}
+const matcapTex = new Map<string, THREE.CanvasTexture>();
+function matcapTexture(id: string) {
+  let t = matcapTex.get(id);
+  if (!t) {
+    t = new THREE.CanvasTexture(matcapCanvas(id));
+    t.colorSpace = THREE.SRGBColorSpace;
+    matcapTex.set(id, t);
+  }
+  return t;
+}
+const matcapThumb = (id: string) => {
+  const t = document.createElement("canvas");
+  t.width = t.height = 48;
+  t.getContext("2d")!.drawImage(matcapCanvas(id), 0, 0, 48, 48);
+  return t.toDataURL();
+};
+
+const legendHtml = (lo: string, hi: string) => `<div class="ms-legend"><span>${lo}</span><i style="background:${rampCss(getRamp())}"></i><span>${hi}</span></div>`;
+
+/** Textures that changed elsewhere in the project, listed under a mesh comparison. */
+function texList(input: CompareInput) {
+  if (!input.textures?.length) return "";
+  return `<div class="cmp-stats"><div class="cmp-stats__title">Textures changed in this project</div>
+    ${input.textures.map((t) => `<button class="tex-row" data-tex="${esc(t.path)}"><span>${esc(t.name)}</span><small>${esc(t.note)}</small></button>`).join("")}</div>`;
+}
 
 // A stats row: label, A, B, and a delta chip when the values differ.
 interface Stat {
@@ -235,6 +372,7 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
           <button class="chip" data-mode="slider">Slider</button>
           <button class="chip" data-mode="diff">Difference</button>
           <button class="chip" data-mode="flip">Flip</button>
+          <button class="chip" data-mode="heat">Heatmap</button>
         </div>
         <div class="seg" id="tx-chan">
           <button class="chip is-on" data-ch="rgb">RGB</button>
@@ -243,6 +381,8 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
           <button class="chip" data-ch="b">B</button>
           <button class="chip" data-ch="a">A</button>
         </div>
+        <div class="seg tx-heat-only" id="tx-ramp" hidden>${rampChips(getRamp())}</div>
+        <label class="cmp-slider tx-heat-only" hidden>Sensitivity <input type="range" id="tx-sens" min="1" max="100" value="60"></label>
         <span class="cmp-hint" id="tx-hint"></span>
       </div>
       <div class="tx-stage" id="tx-stage"></div>
@@ -303,6 +443,7 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
     stage.innerHTML = "";
     stage.className = "tx-stage tx-stage--" + mode;
     const hint = body.querySelector<HTMLElement>("#tx-hint")!;
+    body.querySelectorAll<HTMLElement>(".tx-heat-only").forEach((x) => (x.hidden = mode !== "heat"));
     if (mode === "side") {
       stage.append(frame(toCanvas(A), "Before"), frame(toCanvas(B), "After"));
       hint.textContent = "";
@@ -312,6 +453,15 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
       c.getContext("2d")!.putImageData(D, 0, 0);
       stage.append(frame(c, "Changed pixels glow"));
       hint.textContent = "Brighter means a bigger change";
+    } else if (mode === "heat") {
+      const { img, pct } = heatImage(Number(body.querySelector<HTMLInputElement>("#tx-sens")!.value));
+      const hc = document.createElement("canvas");
+      hc.width = W; hc.height = H;
+      hc.getContext("2d")!.putImageData(img, 0, 0);
+      const hf = frame(hc, "Heatmap of the changes");
+      hf.insertAdjacentHTML("beforeend", legendHtml("Same", "Big change"));
+      stage.append(hf);
+      hint.textContent = `${pct}% of pixels differ at this sensitivity`;
     } else if (mode === "flip") {
       const ca = toCanvas(A), cb = toCanvas(B);
       const f = frame(cb, "After");
@@ -345,6 +495,39 @@ function textureCompare(body: HTMLElement, input: CompareInput) {
       hint.textContent = "Drag across the image";
     }
   };
+  // Heatmap: the difference between the two versions painted over a dimmed After image.
+  const heatImage = (sens: number) => {
+    const full = Math.round(300 - sens * 2.9), floor = full * 0.08;
+    const out = new ImageData(W, H);
+    const col = [0, 0, 0], ramp = getRamp();
+    let hit = 0;
+    for (let i = 0; i < W * H; i++) {
+      const o = i * 4;
+      const d = Math.abs(A.data[o] - B.data[o]) + Math.abs(A.data[o + 1] - B.data[o + 1]) + Math.abs(A.data[o + 2] - B.data[o + 2]);
+      const lum = (B.data[o] * 0.2126 + B.data[o + 1] * 0.7152 + B.data[o + 2] * 0.0722) * 0.35;
+      if (d <= floor) {
+        out.data[o] = out.data[o + 1] = out.data[o + 2] = lum;
+      } else {
+        hit++;
+        const t = Math.min(1, (d - floor) / (full - floor));
+        const a = Math.min(1, 0.4 + t * 0.6);
+        rampAt(ramp, t, col);
+        out.data[o] = lum * (1 - a) + col[0] * a;
+        out.data[o + 1] = lum * (1 - a) + col[1] * a;
+        out.data[o + 2] = lum * (1 - a) + col[2] * a;
+      }
+      out.data[o + 3] = 255;
+    }
+    return { img: out, pct: Math.round((hit / (W * H)) * 1000) / 10 };
+  };
+  body.querySelector("#tx-sens")!.addEventListener("input", () => draw());
+  body.querySelector("#tx-ramp")!.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-ramp]");
+    if (!b) return;
+    setRamp(b.dataset.ramp!);
+    body.querySelectorAll("#tx-ramp .chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    draw();
+  });
   body.querySelector("#tx-mode")!.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-mode]");
     if (!b) return;
@@ -560,10 +743,12 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
   // so a change in size or position still shows.
   const rawSize = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!.getSize(new THREE.Vector3()); };
   const realA = R ? rawSize(gA) : null, realB = R ? rawSize(gB) : null;
+  let kScale = 1; // model units to scene units, so the legend can say real distances
   if (R) {
     const box = gA.boundingBox!.clone().union(gB.boundingBox!);
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     const k = 2 / Math.max(sz.x, sz.y, sz.z, 1e-6);
+    kScale = k;
     for (const g of [gA, gB]) g.translate(-c.x, -c.y, -c.z).scale(k, k, k);
   }
   const sameTopo = !R || gA.attributes.position.count === gB.attributes.position.count;
@@ -579,17 +764,26 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
     if (dist[i] > 1e-4) moved++;
     maxD = Math.max(maxD, dist[i]);
   }
-  const colors = new Float32Array(pa.count * 3);
-  const cold = new THREE.Color("#2b3a55"), mid = new THREE.Color("#f0b44c"), hot = new THREE.Color("#f63049"), c = new THREE.Color();
-  for (let i = 0; i < pa.count; i++) {
-    const t = maxD ? dist[i] / maxD : 0;
-    if (t < 0.5) c.copy(cold).lerp(mid, t * 2); else c.copy(mid).lerp(hot, (t - 0.5) * 2);
-    colors.set([c.r, c.g, c.b], i * 3);
-  }
+  // Paints the heatmap: points that moved less than `thr` (a share of the biggest move) stay cold.
+  const heatAttr = new THREE.BufferAttribute(new Float32Array(pa.count * 3), 3);
+  const paint = (rampId: string, thr: number) => {
+    const lim = Math.max(thr * maxD, 1e-4), col = [0, 0, 0], c = new THREE.Color();
+    let above = 0;
+    for (let i = 0; i < pa.count; i++) {
+      let t = 0;
+      if (maxD && dist[i] > lim) { t = (dist[i] - lim) / Math.max(maxD - lim, 1e-9); above++; }
+      rampAt(rampId, t, col);
+      c.setRGB(col[0] / 255, col[1] / 255, col[2] / 255, THREE.SRGBColorSpace);
+      heatAttr.setXYZ(i, c.r, c.g, c.b);
+    }
+    heatAttr.needsUpdate = true;
+    return above;
+  };
+  paint(getRamp(), 0);
   // The older export had a patch of flipped faces on the left cheek; the newer one fixed it.
   if (!R) flipPatch(gA, new THREE.Vector3(-0.62, -0.2, 0.6), 0.2);
   const gHeat = gB.clone();
-  gHeat.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  gHeat.setAttribute("color", heatAttr);
 
   const tris = gA.index ? gA.index.count / 3 : pa.count / 3;
   const bbox = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox!.getSize(s); return s.multiplyScalar(18); };
@@ -617,11 +811,16 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
           <button class="chip" data-set="1">UV1 (lightmap)</button>
         </div>
         <div class="seg ms-3d" id="ms-shade">
-          <button class="chip is-on" data-shade="clay">Clay</button>
+          <button class="chip is-on" data-shade="clay">Studio light</button>
           <button class="chip" data-shade="normals">Normals</button>
           <button class="chip" data-shade="faces">Face orientation</button>
           <button class="chip" data-shade="checker">UV checker</button>
         </div>
+        <div class="mc-row ms-3d" id="ms-matcaps" title="Matcaps: the surface looks the same from any angle, so shape reads clearly">
+          ${MATCAPS.map((m) => `<button class="mc-sw" data-mc="${m.id}" title="${m.name}" aria-label="${m.name} matcap" style="background-image:url(${matcapThumb(m.id)})"></button>`).join("")}
+        </div>
+        <div class="seg ms-heat-only" id="ms-ramp" hidden>${rampChips(getRamp())}</div>
+        <label class="cmp-slider ms-heat-only" hidden>Ignore small changes <input type="range" id="ms-thr" min="0" max="60" value="0"><b id="ms-thr-v">Off</b></label>
         <label class="check ms-3d"><input type="checkbox" id="ms-nlines"><span class="check__box"></span><span>Normal lines</span></label>
         <label class="check ms-3d"><input type="checkbox" id="ms-wire"><span class="check__box"></span><span>Wireframe</span></label>
         <label class="check ms-3d"><input type="checkbox" id="ms-spin" checked><span class="check__box"></span><span>Turntable</span></label>
@@ -631,7 +830,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
         <div class="ms-view" id="ms-a"><span class="tx-tag">Before</span></div>
         <div class="ms-view" id="ms-b"><span class="tx-tag">After</span></div>
         <div class="ms-legend ms-legend--faces" id="ms-faces-key" hidden><span><i class="sw" style="background:#4a7cf0"></i>Front</span><span><i class="sw" style="background:#e5384f"></i>Back (flipped)</span></div>
-        <div class="ms-legend" id="ms-legend" hidden><span>No change</span><i></i><span>${R ? "Moved most" : `${(maxD * 18 * 10).toFixed(1)} mm`}</span></div>
+        <div class="ms-legend" id="ms-legend" hidden><span id="ms-lg-lo">No change</span><i id="ms-lg-bar"></i><span id="ms-lg-hi"></span></div>
       </div>
       <div class="uv-stage" id="uv-stage" hidden></div>
     </div>
@@ -713,9 +912,26 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
 
   const stage = body.querySelector<HTMLElement>("#ms-stage")!;
   const uvView = R ? realUvCompare(body, gA, gB) : uvCompare(body, input.seed);
-  let mode = "side", shade = "clay";
+  let mode = "side", shade = "clay", ramp = getRamp(), thr = 0;
+  const ensureMat = (s: string) => {
+    if (mats[s] || !s.startsWith("mc:")) return;
+    const m = new THREE.MeshMatcapMaterial({ matcap: matcapTexture(s.slice(3)) });
+    mats[s] = [m, m.clone()];
+  };
+  const fmtDist = (d: number) => (R ? `${Number((d / kScale).toPrecision(3))} units` : `${(d * 180).toFixed(1)} mm`);
+  const repaintHeat = () => {
+    const above = paint(ramp, thr);
+    body.querySelector<HTMLElement>("#ms-lg-bar")!.style.background = rampCss(ramp);
+    body.querySelector("#ms-lg-lo")!.textContent = thr > 0 ? `Under ${fmtDist(thr * maxD)}` : "No change";
+    body.querySelector("#ms-lg-hi")!.textContent = fmtDist(maxD);
+    body.querySelector("#ms-thr-v")!.textContent = thr > 0 ? fmtDist(thr * maxD) : "Off";
+    if (mode === "heat") {
+      body.querySelector("#ms-hint")!.textContent = `${num(above)} of ${num(pa.count)} points moved more than ${thr > 0 ? fmtDist(thr * maxD) : "a hair"}`;
+    }
+  };
   const apply = () => {
     const wire = body.querySelector<HTMLInputElement>("#ms-wire")!.checked;
+    ensureMat(shade);
     meshA.material = mats[shade][0];
     meshB.material = mats[shade][1];
     nlA.visible = nlB.visible = body.querySelector<HTMLInputElement>("#ms-nlines")!.checked && mode !== "heat";
@@ -731,6 +947,8 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
         : "Red outlines are islands that moved or changed. Hatched red is overlapping UVs."
       : "Drag to orbit, scroll to zoom. Both views move together.";
     if (uv) uvView.draw();
+    body.querySelectorAll<HTMLElement>(".ms-heat-only").forEach((x) => (x.hidden = mode !== "heat"));
+    if (mode === "heat") repaintHeat();
     stage.classList.toggle("is-single", mode !== "side");
     meshB.visible = mode !== "heat";
     heat.visible = mode === "heat";
@@ -756,8 +974,31 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
     if (!b) return;
     shade = b.dataset.shade!;
     body.querySelectorAll("#ms-shade .chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    body.querySelectorAll("#ms-matcaps .mc-sw").forEach((x) => x.classList.remove("is-on"));
     apply();
   });
+  body.querySelector("#ms-matcaps")!.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-mc]");
+    if (!b) return;
+    shade = "mc:" + b.dataset.mc!;
+    body.querySelectorAll("#ms-shade .chip").forEach((x) => x.classList.remove("is-on"));
+    body.querySelectorAll("#ms-matcaps .mc-sw").forEach((x) => x.classList.toggle("is-on", x === b));
+    apply();
+  });
+  body.querySelector("#ms-ramp")!.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-ramp]");
+    if (!b) return;
+    ramp = b.dataset.ramp!;
+    setRamp(ramp);
+    body.querySelectorAll("#ms-ramp .chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    repaintHeat();
+  });
+  body.querySelector<HTMLInputElement>("#ms-thr")!.addEventListener("input", (e) => {
+    thr = Number((e.target as HTMLInputElement).value) / 100;
+    repaintHeat();
+  });
+  body.querySelector(".cmp-aside")!.insertAdjacentHTML("beforeend", texList(input));
+  body.querySelectorAll<HTMLElement>("[data-tex]").forEach((b) => (b.onclick = () => input.openFile?.(b.dataset.tex!)));
 
   const resize = () => {
     for (const v of [vA, vB]) {

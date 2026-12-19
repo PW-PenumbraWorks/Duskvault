@@ -2223,6 +2223,22 @@ function canCompare(f: FileEntry) {
 let comparing: FileEntry | null = null;
 let compareA: Version | null = null; // a version picked in History; otherwise the newest one
 let realKey = "";
+/** Textures elsewhere in the project that changed, for the list under a mesh comparison. */
+function changedTextures(f: FileEntry) {
+  const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+  const stem = base(f.path).split(/[_.\-\s]/)[0].toLowerCase();
+  const note: Record<string, string> = { local: "Changed on this PC", remote: "Newer in the cloud", conflict: "Changed in both places" };
+  return project()
+    .files.filter((x) => x.path !== f.path && compareKind(x.path, false) === "texture" && note[x.status])
+    .sort((a, b) => Number(base(b.path).toLowerCase().startsWith(stem)) - Number(base(a.path).toLowerCase().startsWith(stem)))
+    .slice(0, 8)
+    .map((x) => ({ path: x.path, name: base(x.path), note: note[x.status] }));
+}
+const openTexture = (path: string) => {
+  const t = project().files.find((x) => x.path === path);
+  if (t) openCompare(t);
+};
+
 function openCompare(f: FileEntry, a: Version | null = null) {
   comparing = f;
   compareA = a;
@@ -2282,6 +2298,8 @@ async function drawRealCompare(f: FileEntry) {
         b: { label: bHere ? `On this PC, ${fmtDate(f.local!)}` : `Cloud, ${fmtDate(b!.at)}, ${who(b!.by)}`, size: sizeB },
         seed: 0,
         real: { a: ra, b: rb } as never,
+        textures: kind === "texture" ? undefined : changedTextures(f),
+        openFile: openTexture,
       },
       back,
       p.name,
@@ -2311,6 +2329,8 @@ function drawCompare() {
       a: { label: `Cloud, ${fmtDate(a.at)}, ${who(a.by)}`, size: Math.round(a.size * 0.97) },
       b: { label: local ? `On this PC, ${fmtDate(b.at)}` : `Cloud, ${fmtDate(b.at)}, ${who(b.by)}`, size: b.size },
       seed: f.path.length * 31 + 7,
+      textures: kind === "texture" ? undefined : changedTextures(f),
+      openFile: openTexture,
     },
     () => {
       state.view = "project";
