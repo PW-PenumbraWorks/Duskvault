@@ -742,6 +742,8 @@ function geoOf(m: RealMesh) {
   return g;
 }
 
+const HINT_3D = "Drag to orbit, right drag to pan, scroll to zoom. Double-click to reset.";
+
 function meshCompare(body: HTMLElement, input: CompareInput) {
   const R = input.real as { a: RealMesh; b: RealMesh } | undefined;
   const base = () => new THREE.IcosahedronGeometry(1, 48);
@@ -832,7 +834,8 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
         <label class="check ms-3d"><input type="checkbox" id="ms-nlines"><span class="check__box"></span><span>Normal lines</span></label>
         <label class="check ms-3d"><input type="checkbox" id="ms-wire"><span class="check__box"></span><span>Wireframe</span></label>
         <label class="check ms-3d"><input type="checkbox" id="ms-spin" checked><span class="check__box"></span><span>Turntable</span></label>
-        <span class="cmp-hint" id="ms-hint">Drag to orbit, scroll to zoom. Both views move together.</span>
+        <button class="chip ms-3d" id="ms-reset" title="Or double-click the model">Reset view</button>
+        <span class="cmp-hint" id="ms-hint">${HINT_3D}</span>
       </div>
       <div class="ms-stage" id="ms-stage">
         <div class="ms-view" id="ms-a"><span class="tx-tag">Before</span></div>
@@ -893,12 +896,49 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
   };
   const vA = make(body.querySelector("#ms-a")!);
   const vB = make(body.querySelector("#ms-b")!);
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 200);
   camera.position.set(0.9, 0.4, 8.6);
-  const controls = new OrbitControls(camera, vB.renderer.domElement);
-  controls.enableDamping = true;
-  const controlsA = new OrbitControls(camera, vA.renderer.domElement);
-  controlsA.enableDamping = true;
+  // Left drag orbits, right or middle drag pans, the wheel zooms towards the pointer.
+  // Both views share one camera, so their controls share one target too.
+  const setup = (el: HTMLElement) => {
+    const c = new OrbitControls(camera, el);
+    c.enableDamping = true;
+    c.zoomToCursor = true;
+    c.screenSpacePanning = true;
+    c.minDistance = 0.15;
+    c.maxDistance = 40;
+    c.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    return c;
+  };
+  const controls = setup(vB.renderer.domElement);
+  const controlsA = setup(vA.renderer.domElement);
+  const home = { pos: camera.position.clone(), target: controls.target.clone() };
+  let syncing = false;
+  const sync = (from: OrbitControls, to: OrbitControls) => () => {
+    if (syncing) return;
+    syncing = true;
+    to.target.copy(from.target);
+    syncing = false;
+  };
+  controls.addEventListener("change", sync(controls, controlsA));
+  controlsA.addEventListener("change", sync(controlsA, controls));
+  // Grabbing the model stops the turntable, so it stays where you put it.
+  const stopSpin = () => {
+    const spin = body.querySelector<HTMLInputElement>("#ms-spin");
+    if (spin?.checked) spin.checked = false;
+  };
+  controls.addEventListener("start", stopSpin);
+  controlsA.addEventListener("start", stopSpin);
+  const resetView = () => {
+    camera.position.copy(home.pos);
+    controls.target.copy(home.target);
+    controlsA.target.copy(home.target);
+    groupA.rotation.y = groupB.rotation.y = 0;
+    controls.update();
+    controlsA.update();
+  };
+  for (const v of [vA, vB]) v.renderer.domElement.addEventListener("dblclick", resetView);
+  for (const v of [vA, vB]) v.renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 
   const clay = (color: number | THREE.Color) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
   const mats = {
@@ -919,7 +959,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
   vB.scene.add(groupB);
 
   const stage = body.querySelector<HTMLElement>("#ms-stage")!;
-  const uvView = R ? realUvCompare(body, gA, gB) : uvCompare(body, input.seed);
+  const uvView = R ? realUvCompare(body, gA, gB, !!input.single) : uvCompare(body, input.seed);
   let mode = "side", shade = "clay", ramp = getRamp(), thr = 0;
   const ensureMat = (s: string) => {
     if (mats[s] || !s.startsWith("mc:")) return;
@@ -953,7 +993,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
       ? R
         ? "Every triangle drawn in UV space. Overlay puts both versions on top of each other."
         : "Red outlines are islands that moved or changed. Hatched red is overlapping UVs."
-      : "Drag to orbit, scroll to zoom. Both views move together.";
+      : HINT_3D;
     if (uv) uvView.draw();
     body.querySelectorAll<HTMLElement>(".ms-heat-only").forEach((x) => (x.hidden = mode !== "heat"));
     if (mode === "heat") repaintHeat();
@@ -1006,6 +1046,7 @@ function meshCompare(body: HTMLElement, input: CompareInput) {
     repaintHeat();
   });
   if (input.single) body.querySelector("#ms-mode [data-mode=side]")!.textContent = "3D view";
+  body.querySelector("#ms-reset")!.addEventListener("click", () => resetView());
   body.querySelector(".cmp-aside")!.insertAdjacentHTML("beforeend", texList(input));
   body.querySelectorAll<HTMLElement>("[data-tex]").forEach((b) => (b.onclick = () => input.openFile?.(b.dataset.tex!)));
 
@@ -1077,7 +1118,7 @@ function realMeshAside(R: { a: RealMesh; b: RealMesh }, sa: THREE.Vector3, sb: T
 }
 
 /** UVs of the real files: every triangle drawn in UV space, side by side or on top of each other. */
-function realUvCompare(body: HTMLElement, gA: THREE.BufferGeometry, gB: THREE.BufferGeometry) {
+function realUvCompare(body: HTMLElement, gA: THREE.BufferGeometry, gB: THREE.BufferGeometry, single = false) {
   let mode = "side";
   const stage = body.querySelector<HTMLElement>("#uv-stage")!;
   const paint = (c: HTMLCanvasElement, g: THREE.BufferGeometry, color: string, clear = true) => {
@@ -1130,6 +1171,11 @@ function realUvCompare(body: HTMLElement, gA: THREE.BufferGeometry, gB: THREE.Bu
       const c = canvas("Before in grey, After in red");
       paint(c, gA, "rgba(170,170,170,.55)");
       paint(c, gB, "rgba(246,48,73,.75)", false);
+      return;
+    }
+    if (single) {
+      stage.className = "uv-stage tx-stage tx-stage--diff";
+      paint(canvas("UV layout"), gB, "rgba(210,210,210,.7)");
       return;
     }
     paint(canvas("Before"), gA, "rgba(210,210,210,.7)");

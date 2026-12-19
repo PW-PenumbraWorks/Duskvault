@@ -898,3 +898,8 @@ dialog:has(.modal__body--wide) { width: min(700px, 92vw); max-width: none; }
 .is-single-view .cmp-stat > :nth-child(n+3) { display: none; }
 
 .mc-sw { background-color: transparent; }
+
+/* One file on its own: a single UV layout, no Before and After choice */
+.is-single-view #uv-mode { display: none !important; }
+.is-single-view #uv-stage .tx-frame:not(:last-child) { display: none; }
+.is-single-view #uv-stage .tx-frame { width: min(100cqw, 100cqh); }
